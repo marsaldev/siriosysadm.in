@@ -66,7 +66,7 @@ export const features: Record<
 					},
 					{
 						title: 'Create a container',
-						text: 'From any image, with ports, environment and volumes. Ports are bound to localhost unless you say otherwise, with a warning when one goes public.',
+						text: 'From any image, with ports, environment, volumes and how long Docker waits for it to stop. Ports are bound to localhost unless you say otherwise, with a warning when one goes public.',
 					},
 					{
 						title: 'Live logs and stats',
@@ -379,7 +379,7 @@ export const features: Record<
 					},
 					{
 						title: 'Restart required',
-						text: 'A notice when an update is waiting for the server to restart.',
+						text: 'A notice when an update or a newer kernel is waiting for the server to restart, on every distribution.',
 					},
 					{
 						title: 'Listening ports',
@@ -390,11 +390,11 @@ export const features: Record<
 					},
 					{
 						title: 'Security findings',
-						text: 'Warnings on SSH accepting root or passwords, databases and the Docker API on public addresses, unencrypted protocols, exposed file sharing, remote desktops and admin panels, and Docker ports that skip the firewall.',
+						text: 'Warnings on SSH accepting root or passwords, read from sshd itself, or holding a configuration sshd won’t start with; databases and the Docker API on public addresses, unencrypted protocols, exposed file sharing, remote desktops and admin panels, and Docker ports that skip the firewall.',
 					},
 					{
 						title: 'Restart and shut down',
-						text: 'Reboot or power off the server from the panel. Sirio warns about deploys and backups in progress, and waits for the machine to come back.',
+						text: 'Reboot or power off the server from the panel. Sirio warns about deploys and backups in progress and about containers Docker won’t start again, and waits for the machine to come back.',
 					},
 				],
 			},
@@ -717,7 +717,7 @@ export const features: Record<
 					},
 					{
 						title: 'Crea un container',
-						text: 'Da qualunque immagine, con porte, variabili d’ambiente e volumi. Le porte restano su localhost se non chiedi altro, con un avviso quando una diventa pubblica.',
+						text: 'Da qualunque immagine, con porte, variabili d’ambiente, volumi e quanto Docker aspetta che si fermi. Le porte restano su localhost se non chiedi altro, con un avviso quando una diventa pubblica.',
 					},
 					{
 						title: 'Log e statistiche dal vivo',
@@ -1030,7 +1030,7 @@ export const features: Record<
 					},
 					{
 						title: 'Riavvio richiesto',
-						text: 'Un avviso quando un aggiornamento aspetta che il server venga riavviato.',
+						text: 'Un avviso quando un aggiornamento o un kernel più recente aspetta che il server venga riavviato, su ogni distribuzione.',
 					},
 					{
 						title: 'Porte in ascolto',
@@ -1041,11 +1041,11 @@ export const features: Record<
 					},
 					{
 						title: 'Avvisi di sicurezza',
-						text: 'SSH che accetta root o password, database e API di Docker su indirizzi pubblici, protocolli non cifrati, condivisione file, desktop remoti e pannelli di amministrazione esposti, e porte di Docker che scavalcano il firewall.',
+						text: 'SSH che accetta root o password, letto da sshd stesso, o con una configurazione con cui sshd non ripartirebbe; database e API di Docker su indirizzi pubblici, protocolli non cifrati, condivisione file, desktop remoti e pannelli di amministrazione esposti, e porte di Docker che scavalcano il firewall.',
 					},
 					{
 						title: 'Riavvia e spegni',
-						text: 'Riavvia o spegni il server dal pannello. Sirio avvisa se ci sono deploy o backup in corso, e aspetta che la macchina torni su.',
+						text: 'Riavvia o spegni il server dal pannello. Sirio avvisa se ci sono deploy o backup in corso e container che Docker non farà ripartire, e aspetta che la macchina torni su.',
 					},
 				],
 			},

@@ -64,6 +64,147 @@ const maintainerOnly: Change = {
 
 export const releases: Release[] = [
 	{
+		version: '0.31.0',
+		date: '2026-12-09',
+		changes: [
+			{
+				kind: 'improved',
+				text: {
+					en: 'The Ports page asks sshd itself how SSH is configured: a new privileged helper runs sshd -T and passes back only the options the page checks. Values that showed as unknown, because some distributions install SSH settings only root can read (like cloud-init’s on Ubuntu), now show exactly as sshd applies them.',
+					it: 'La pagina Porte chiede a sshd stesso come è configurato SSH: un nuovo helper privilegiato esegue sshd -T e restituisce solo le opzioni che la pagina controlla. I valori che risultavano sconosciuti, perché alcune distribuzioni installano impostazioni SSH leggibili solo da root (come quelle di cloud-init su Ubuntu), ora appaiono esattamente come sshd li applica.',
+				},
+				link: 'security',
+				anchor: { en: 'listening-ports', it: 'porte-in-ascolto' },
+				more: { en: 'Listening ports', it: 'Porte in ascolto' },
+			},
+			{
+				kind: 'new',
+				text: {
+					en: 'A critical finding when sshd rejects its own configuration, with sshd’s message: the running sshd keeps working, but it won’t start again after the next restart of the service or of the server.',
+					it: 'Un problema critico quando sshd rifiuta la sua configurazione, con il messaggio di sshd: l’sshd in esecuzione continua a funzionare, ma non ripartirà al prossimo riavvio del servizio o del server.',
+				},
+			},
+		],
+	},
+	{
+		version: '0.30.1',
+		date: '2026-12-09',
+		changes: [
+			{
+				kind: 'improved',
+				text: {
+					en: 'The installer sets up git and the ssh client when they’re missing, as on minimal server images: pipelines need git to clone and ssh for repositories over SSH. Without a package manager or a network it warns and carries on.',
+					it: 'L’installer installa git e il client ssh quando mancano, come sulle immagini minime dei server: le pipeline hanno bisogno di git per clonare e di ssh per i repository via SSH. Senza un gestore di pacchetti o senza rete avvisa e va avanti.',
+				},
+				link: 'installation',
+				anchor: { en: '2-what-the-script-does', it: '2-cosa-fa-lo-script' },
+				more: { en: 'What the script does', it: 'Cosa fa lo script' },
+			},
+		],
+	},
+	{
+		version: '0.30.0',
+		date: '2026-12-09',
+		changes: [
+			{
+				kind: 'new',
+				text: {
+					en: 'Containers created from the panel can set a stop timeout: how long Docker waits after asking a container to stop before killing it, also when the server restarts or shuts down. Raise it for databases that need time to flush; left empty, Docker’s 10 seconds apply. The container’s detail shows the value in use.',
+					it: 'I container creati dal pannello possono impostare un timeout di arresto: quanto Docker aspetta, dopo aver chiesto a un container di fermarsi, prima di ucciderlo, anche quando il server si riavvia o si spegne. Alzalo per i database che hanno bisogno di tempo per scrivere su disco; vuoto, valgono i 10 secondi di Docker. Il dettaglio del container mostra il valore in uso.',
+				},
+			},
+			{
+				kind: 'improved',
+				text: {
+					en: 'The restart and shutdown dialogs warn about running containers Docker won’t start again when the server comes back: those without a restart policy, and on-failure ones, which a clean stop doesn’t trigger. Their sites would otherwise stay down until someone starts them by hand.',
+					it: 'Le finestre di riavvio e spegnimento avvisano dei container in esecuzione che Docker non farà ripartire quando il server torna su: quelli senza restart policy, e quelli on-failure, che uno stop pulito non attiva. I loro siti altrimenti resterebbero giù finché qualcuno non li avvia a mano.',
+				},
+				link: 'security',
+				anchor: { en: 'restarting-and-shutting-down-the-server', it: 'riavvio-e-spegnimento-del-server' },
+				more: { en: 'Restarting and shutting down the server', it: 'Riavvio e spegnimento del server' },
+			},
+		],
+	},
+	{
+		version: '0.29.2',
+		date: '2026-12-09',
+		changes: [
+			{
+				kind: 'maintenance',
+				text: {
+					en: 'Updated vue-i18n, the panel’s translation library, to a version that fixes two security advisories.',
+					it: 'Aggiornata vue-i18n, la libreria delle traduzioni del pannello, a una versione che corregge due avvisi di sicurezza.',
+				},
+			},
+		],
+	},
+	{
+		version: '0.29.1',
+		date: '2026-12-09',
+		changes: [
+			{
+				kind: 'fixed',
+				text: {
+					en: 'Installing Docker on a server waiting for a restart: with a newer kernel installed than the one running, as on a fresh AlmaLinux after dnf update, Docker installed but couldn’t start, since its network needs modules only the newer kernel ships. The setup wizard and Settings now warn first and offer to restart the server, with Install anyway still there; after the restart the wizard resumes from the Docker step.',
+					it: 'Installare Docker su un server in attesa di riavvio: con un kernel installato più recente di quello in uso, come su un’AlmaLinux appena aggiornata con dnf update, Docker si installava ma non partiva, perché la sua rete ha bisogno di moduli che porta solo il kernel nuovo. La procedura guidata e le Impostazioni ora avvisano prima e propongono di riavviare il server, lasciando Installa comunque; dopo il riavvio la procedura riprende dal passo di Docker.',
+				},
+				link: 'installation',
+				anchor: { en: '4-first-login', it: '4-primo-accesso' },
+				more: { en: 'First login', it: 'Primo accesso' },
+			},
+			{
+				kind: 'improved',
+				text: {
+					en: 'When Docker fails to start, the installation log includes Docker’s own last lines, and says when a restart is needed. On RHEL-family systems the installer also adds the running kernel’s extra modules first.',
+					it: 'Quando Docker non parte, il log dell’installazione riporta le sue ultime righe e dice quando serve un riavvio. Sui sistemi della famiglia RHEL l’installer aggiunge prima anche i moduli extra del kernel in uso.',
+				},
+			},
+		],
+	},
+	{
+		version: '0.29.0',
+		date: '2026-11-25',
+		changes: [
+			{
+				kind: 'new',
+				text: {
+					en: 'Sirio tells you when a newer kernel is waiting for a restart: it compares the running kernel with the ones installed and shows it on the Overview and in the Packages restart notice. On distributions without Debian’s reboot-required file, such as RHEL, Fedora or Alpine, nothing used to say so.',
+					it: 'Sirio ti dice quando un kernel più recente aspetta un riavvio: confronta il kernel in uso con quelli installati e lo mostra nella Panoramica e nell’avviso di riavvio dei Pacchetti. Sulle distribuzioni senza il file reboot-required di Debian, come RHEL, Fedora o Alpine, prima non lo segnalava niente.',
+				},
+				link: 'packages',
+				anchor: { en: 'reboot-required', it: 'riavvio-richiesto' },
+				more: { en: 'Reboot required', it: 'Riavvio richiesto' },
+			},
+			{
+				kind: 'new',
+				text: {
+					en: 'A guide to running Sirio alongside Plesk: keep Sirio’s proxy off, publish containers on localhost for Plesk to forward to, leave packages and fail2ban to Plesk, and how Docker, the firewall, mail and restarts interact.',
+					it: 'Una guida per usare Sirio insieme a Plesk: tieni spento il proxy di Sirio, pubblica i container su localhost perché Plesk li inoltri, lascia pacchetti e fail2ban a Plesk, e come interagiscono Docker, firewall, posta e riavvii.',
+				},
+				link: 'installation',
+				anchor: { en: 'alongside-plesk', it: 'insieme-a-plesk' },
+				more: { en: 'Alongside Plesk', it: 'Insieme a Plesk' },
+			},
+			{
+				kind: 'fixed',
+				text: {
+					en: 'The example nginx configuration sent X-Real-IP, which Sirio never reads, so behind nginx every visitor looked like the proxy. It now sends X-Forwarded-For, and the guide explains when Sirio trusts it.',
+					it: 'La configurazione di esempio per nginx inviava X-Real-IP, che Sirio non legge, quindi dietro nginx ogni visitatore sembrava il proxy. Ora invia X-Forwarded-For, e la guida spiega quando Sirio se ne fida.',
+				},
+				link: 'installation',
+				anchor: { en: 'nginx', it: 'nginx' },
+				more: { en: 'nginx', it: 'nginx' },
+			},
+			{
+				kind: 'maintenance',
+				text: {
+					en: 'Updated OpenTelemetry, a library Sirio’s Docker client uses, for a security advisory.',
+					it: 'Aggiornato OpenTelemetry, una libreria usata dal client Docker di Sirio, per un avviso di sicurezza.',
+				},
+			},
+		],
+	},
+	{
 		version: '0.28.0',
 		date: '2026-11-20',
 		changes: [
