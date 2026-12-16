@@ -1,0 +1,94 @@
+---
+title: Migrare a Sirio
+description: "Come spostare i tuoi siti da Plesk o cPanel a Sirio: cosa corrisponde a cosa, cosa Sirio non fa e le stesse poche mosse per ogni sito."
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Plesk e cPanel ospitano i siti direttamente sul server: Apache o nginx, una versione di PHP per dominio, un server MySQL condiviso da tutti. Sirio esegue **container**. Quindi non esiste un pulsante "importa account": ogni sito si sposta ricostruendolo come un piccolo `compose.yaml`, poi copiando i suoi **file** e il suo **database**. Per un sito tipico è un pomeriggio, e si fa un sito alla volta.
+
+<CardGrid>
+	<LinkCard title="Da Plesk" description="Dove trovare tutto in Plesk e cosa esportare." href="/it/migrating/plesk/" />
+	<LinkCard title="Da cPanel" description="Backup completo, oppure File Manager e phpMyAdmin." href="/it/migrating/cpanel/" />
+</CardGrid>
+
+## Cosa corrisponde a cosa
+
+| In Plesk o cPanel | In Sirio |
+|---|---|
+| Un account, un abbonamento o un dominio | Un **sito**, con i suoi **domini** ([Domini e siti](/it/docs/domains/)) |
+| La document root (`httpdocs`, `public_html`) e la sua versione di PHP | Un container che esegue l'applicazione, con i file in un **volume nominato** ([Guide](/it/guides/)) |
+| Un database MySQL o MariaDB | Un container di database nello stesso `compose.yaml`, con un volume suo |
+| Let's Encrypt, AutoSSL | **HTTPS automatico**, con i certificati rinnovati dal proxy |
+| File Manager, account FTP | Accesso **SFTP** per sito, con account che vedono solo ciò che è stato dato loro ([Accesso SFTP](/it/docs/sftp/)) |
+| Backup | **Backup** dei volumi e dei database di ogni sito, cifrati, dove scegli tu ([Backup](/it/docs/backups/)) |
+| Rilascio da Git | **Pipeline**, con webhook e rollback ([Pipeline](/it/docs/pipeline/)) |
+| Accessi dei clienti, rivenditori | **Utenti** con permessi per sito |
+
+## Cosa Sirio non fa
+
+Plesk e cPanel sono suite complete per l'hosting. Sirio fa un lavoro solo, eseguire container, e tre cose che loro fanno per te restano fuori. Decidi dove vanno **prima** di cominciare:
+
+- **Posta.** Sirio non gestisce un server di posta. Se le tue caselle stanno sul vecchio server, spostale prima su un provider di posta, oppure gestisci un server di posta tuo. Fino ad allora non cambiare i record `MX` e non spegnere il vecchio server. Ciò che un'applicazione deve *inviare* (un modulo di contatto, la conferma di un ordine) è un'impostazione SMTP dell'applicazione, come ovunque.
+- **DNS.** Sirio non ospita zone DNS. Se i tuoi domini usano il vecchio server come name server (gli `ns1.…` dell'hosting), ricrea la zona presso il registrar o un provider DNS prima di qualsiasi altra cosa: contiene tutti i record, quelli della posta compresi.
+- **Attività pianificate.** Sirio non ha un pianificatore di comandi arbitrari: le sue pianificazioni sono per i backup. Un cron di un sito diventa il pianificatore dell'applicazione stessa (il `WP-Cron` di WordPress, lo `schedule:run` di Laravel…), avviato dal `crontab` dell'host con `docker exec` o `docker compose run`.
+
+Se di queste tre ti serve un pannello, tieni Plesk o cPanel per quelle e usa Sirio per le applicazioni: vedi [Insieme a Plesk](/it/docs/installation/#insieme-a-plesk). Come si confrontano i pannelli è in [Funzionalità](/it/features/#compare).
+
+## Scegli come spostarti
+
+- **Su un nuovo server (consigliato).** Installa Sirio su una macchina pulita, sposta i siti uno alla volta, cambia il DNS di ciascuno quando sei soddisfatto e tieni acceso il vecchio server finché l'ultimo non è fatto. Niente si rompe se cambi idea, e il vecchio server è il tuo backup.
+- **Sullo stesso server.** Si può, perché Sirio gira accanto a Plesk, ma il web server, il PHP e il database del vecchio pannello restano attivi finché non è partito l'ultimo sito. Pensalo come il secondo passo della stessa migrazione, mai come il primo.
+
+## Il piano, per ogni sito
+
+1. **Fai l'inventario.** Per ogni dominio annota: versione ed estensioni di PHP, nome e motore del database, cron, caselle di posta, record DNS, redirect e regole `.htaccess`, e ogni impostazione fuori dal comune. La pagina del tuo pannello dice dove trovarli.
+2. **Abbassa il TTL.** Dal tuo provider DNS imposta il TTL dei record del sito a 300 secondi, un giorno prima del passaggio. Senza, il passaggio può richiedere ore.
+3. **Prepara il nuovo server.** Segui una volta [Prima di iniziare](/it/guides/#prima-di-iniziare): Sirio installato, il proxy attivo.
+4. **Ricostruisci il sito** come file compose. Se è WordPress, PrestaShop, Drupal, Symfony, Laravel o una delle altre, la [guida](/it/guides/) corrispondente è il punto di partenza. Un semplice sito statico è un container `nginx` e un volume.
+5. **Copia i file e il database** ([qui sotto](#copiare-i-file-e-il-database)).
+6. **Prova prima del passaggio del DNS** ([qui sotto](#provare-prima-del-passaggio)).
+7. **Cambia il DNS.** Punta il record `A` (e `AAAA`, se lo usi) al nuovo server. Sirio ottiene il certificato alla prima visita.
+8. **Tieni il vecchio sito per una settimana**, com'era, poi fanne un ultimo backup e spegnilo. Imposta subito un [piano di backup](/it/docs/backups/) per il nuovo.
+
+## Copiare i file e il database
+
+Gli esempi usano i nomi della guida WordPress (`wordpress`, `wordpress-db`, `wordpress_data`); usa i tuoi.
+
+**File.** Attiva l'[SFTP](/it/docs/sftp/) per il sito, crea un account con lettura e scrittura sul suo volume e carica i file del vecchio sito con un qualsiasi client SFTP. I file che vanno nel volume sono quelli dell'applicazione: per WordPress, tutto `wp-content`, più `.htaccess`.
+
+<Aside type="caution" title="Non copiare i file di configurazione">
+Lascia fuori `wp-config.php` e i suoi equivalenti (`.env`, `settings.php`, `parameters.yml`…). Contengono nome, utente e password del database del vecchio host, e qualche percorso che non esiste più. Il nuovo file compose passa i valori giusti, e un file che li sovrascrive è la causa più comune di "Error establishing a database connection" dopo uno spostamento.
+</Aside>
+
+**Database.** Esporta un dump dal lato vecchio come spiega la pagina del tuo pannello e portalo sul nuovo server (`scp dump.sql tu@nuovo-server:`). Poi, sul nuovo server, passalo al container del database. Le credenziali le legge dal container stesso, quindi non le scrivi:
+
+```bash
+docker exec -i wordpress-db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < dump.sql
+```
+
+Per PostgreSQL, `docker exec -i CONTAINER psql -U UTENTE DATABASE < dump.sql`. Se preferisci cliccare, aggiungi un container phpMyAdmin come quello di [Aggiungere un container esterno al progetto: esempio phpMyAdmin](/it/docs/domains/#aggiungere-un-container-esterno-al-progetto-esempio-phpmyadmin); attenzione al suo limite di dimensione nei dump grandi.
+
+Due cose in cui si inciampa:
+
+- **Nomi e utenti dei database.** cPanel li prefissa (`acct_wp`, `acct_wpuser`). Non importa: il dump entra nel database che crea il tuo file compose. Se il dump contiene righe `CREATE DATABASE` o `USE` con il nome vecchio, toglile prima di importare.
+- **L'indirizzo del sito.** Se il dominio non cambia, non cambia nient'altro. Se cambia, l'applicazione salva il proprio indirizzo nel database (WordPress, PrestaShop): cambialo con lo strumento dell'applicazione, non con una sostituzione di testo nel dump.
+
+## Provare prima del passaggio
+
+Il nuovo sito deve funzionare prima che il dominio vero punti a lui. Senza toccare il DNS:
+
+1. In Sirio aggiungi il dominio vero al sito, con **TLS** su *Interno* per ora: Sirio non cerca di ottenere un certificato per un dominio che non punta ancora a lui.
+2. Sul tuo computer aggiungi una riga al file `hosts` (`/etc/hosts` su macOS e Linux, `C:\Windows\System32\drivers\etc\hosts` su Windows) con l'IP del nuovo server e il dominio: `203.0.113.10 esempio.it www.esempio.it`.
+3. Apri il sito. Il browser avvisa del certificato: è normale.
+4. Prova ciò che conta: la home, un accesso, un caricamento, un modulo, il checkout.
+5. Togli la riga da `hosts` e rimetti **TLS** del dominio su *HTTPS automatico* quando cambi il DNS.
+
+Poi cambia il DNS.
+
+## Se qualcosa va storto
+
+- **Una pagina bianca o un errore 500.** Apri il log del container in **Container**. Di solito manca un'estensione di PHP: le immagini `php` ufficiali ne hanno poche, la guida dell'applicazione dice quali aggiungere.
+- **Le regole di `.htaccess` sono ignorate.** L'Apache del container ha bisogno di `mod_rewrite` (`a2enmod rewrite`). L'immagine ufficiale di WordPress ce l'ha già.
+- **Le immagini caricate non si vedono.** I file appartengono a un utente che l'applicazione non può leggere: vedi [A chi appartengono i file caricati](/it/docs/sftp/#a-chi-appartengono-i-file-caricati).
+- **Il sito funziona, ma la posta non arriva.** L'applicazione la spedisce con la posta locale del vecchio server. Dalle un server SMTP nelle sue impostazioni.

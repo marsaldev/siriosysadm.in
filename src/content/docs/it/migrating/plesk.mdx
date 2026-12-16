@@ -1,0 +1,75 @@
+---
+title: Da Plesk
+description: "Trova di cosa è fatto un sito Plesk, esporta i suoi file e il suo database e ricostruiscilo su Sirio."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Leggi prima [Migrare a Sirio](/it/migrating/): spiega cosa corrisponde a cosa, cosa Sirio non fa (posta, DNS, attività pianificate) e i passi per ogni sito. Questa pagina riguarda solo Plesk: dove trovare le cose e come portarle fuori.
+
+## 1. Fai l'inventario
+
+Per ogni dominio apri **Siti web e domini** e annota:
+
+| Dove | Cosa serve |
+|---|---|
+| Le **Impostazioni PHP** del dominio | La versione di PHP, `memory_limit`, `upload_max_filesize`, `max_execution_time` e le estensioni che l'applicazione richiede. Il tuo file compose deve corrispondere. |
+| **Hosting e DNS → Impostazioni di hosting** | La **document root** (`httpdocs` di default) e se il sito è statico, PHP o altro. |
+| **Database** | Ogni database, il suo motore (MySQL, MariaDB o PostgreSQL) e il suo utente. |
+| **Impostazioni Apache e nginx** | Le direttive aggiunte a mano: redirect, regole `rewrite`, header. Non seguono il sito: vedi [cosa farne](#redirect-e-direttive). |
+| **Attività pianificate** | Ogni cron, con comando e pianificazione. |
+| **Posta** | Le caselle e gli inoltri: Sirio non li ospita. |
+| **Impostazioni DNS** | Ogni record della zona. Copiali così come sono, quelli della posta compresi. |
+| **Git** o **WordPress** | Un repository Git collegato al dominio è il caso più facile: la pipeline di Sirio può rilasciare lo stesso repository. |
+
+Se il dominio è un sito WordPress gestito da **WP Toolkit**, fai l'inventario allo stesso modo: è un sito PHP e un database.
+
+## 2. Esporta i file
+
+I file del sito stanno nella sua document root, di solito `/var/www/vhosts/esempio.it/httpdocs` sul server Plesk.
+
+- **Con SFTP o SSH:** scarica la cartella con `scp -r` o `rsync` (`rsync -avz utente@vecchio-server:/var/www/vhosts/esempio.it/httpdocs/ ./sito/`), oppure comprimila prima sul server con `tar czf sito.tar.gz httpdocs`.
+- **Senza SSH:** nel **File Manager** del dominio seleziona `httpdocs` e premi **Aggiungi all'archivio**, poi scarica l'archivio.
+
+Caricali nel volume del nuovo sito con l'[SFTP](/it/docs/sftp/), come spiega [Migrare a Sirio](/it/migrating/#copiare-i-file-e-il-database).
+
+## 3. Esporta il database
+
+Per ogni database in **Database**:
+
+- **Dal pannello:** apri il database e premi **Esporta dump**. Scarica un file `.sql`.
+- **Da una shell** sul server Plesk, con l'utente del database (lo trovi in **Gestione utenti**):
+
+  ```bash
+  mysqldump --single-transaction -u UTENTE_DB -p NOME_DB > dump.sql
+  ```
+
+  Per PostgreSQL, `pg_dump -U UTENTE_DB NOME_DB > dump.sql`.
+
+Poi importa il dump nel nuovo container del database, [come spiegato qui](/it/migrating/#copiare-i-file-e-il-database).
+
+<Aside type="tip" title="Rifai il dump del database subito prima del passaggio">
+Un dump è una fotografia. Tra la prima prova e il passaggio, il vecchio sito continua a ricevere ordini, commenti e registrazioni. Subito prima di cambiare il DNS metti il vecchio sito in manutenzione, rifai il dump, importalo e prova un'ultima volta. Dopo il passaggio, ciò che riceve il vecchio sito è perso per il nuovo.
+</Aside>
+
+## 4. Ricostruiscilo come file compose
+
+Scegli la guida per l'applicazione: [WordPress](/it/guides/wordpress/), [PrestaShop](/it/guides/prestashop/), [Drupal](/it/guides/drupal/), [Symfony](/it/guides/symfony/), [Laravel](/it/guides/laravel/)… La versione di PHP di Plesk diventa quella dell'immagine: `wordpress:6-apache` è PHP 8.x, `php:8.3-apache` è una semplice. Il file compose di un'applicazione scritta da te parte da [Symfony](/it/guides/symfony/) o [Laravel](/it/guides/laravel/) anche se non è né l'una né l'altra: mostrano come un `Dockerfile` e un file compose sostituiscono una document root.
+
+### Redirect e direttive
+
+Le **Impostazioni Apache e nginx** di Plesk valgono per il suo web server. In Sirio il proxy instrada soltanto, e il resto spetta all'applicazione:
+
+- **Riscritture e redirect dell'applicazione** (`RewriteRule` in `.htaccess`) viaggiano con i file e continuano a funzionare in un'immagine Apache.
+- **`www` verso il dominio nudo**, o il contrario: Sirio non ha ancora una regola di redirect. Aggiungi sia `esempio.it` sia `www.esempio.it` come domini con la stessa rotta e lascia che sia l'applicazione a reindirizzare (WordPress lo fa, da *Impostazioni → Generali*).
+- **Header e `client_max_body_size`**: nella configurazione dell'applicazione (`php.ini`, un `.htaccess`, la configurazione dell'immagine), non nel proxy.
+
+## 5. Cron, posta, DNS
+
+Tutti e tre sono spiegati in [Cosa Sirio non fa](/it/migrating/#cosa-sirio-non-fa). Dal lato di Plesk: copia nel `crontab` del nuovo server le **Attività pianificate** che hai elencato, con `docker exec` davanti a ciò che l'attività eseguiva. Sposta i record della posta solo quando le caselle si sono spostate. La zona si esporta da **Impostazioni DNS**, oppure dai vecchi name server con `dig esempio.it AXFR` se lo consentono.
+
+## Restare sullo stesso server, per ora
+
+Sirio può girare accanto a Plesk sulla stessa macchina, con Plesk come web server: [Insieme a Plesk](/it/docs/installation/#insieme-a-plesk) spiega come pubblicare un container su una porta di loopback e far inoltrare un dominio di Plesk a quella. È un buon modo per spostare un'applicazione alla volta mentre il resto resta dov'è. In questa modalità il proxy di Sirio resta spento, quindi questi passi differiscono da quelli delle guide: non c'è una rotta, quel lavoro lo fa il dominio di Plesk.
+
+Quando l'ultimo sito si è spostato, dismetti i siti del server Plesk e, quando sei pronto, installa il proxy ([Pubblicare il primo sito](/it/docs/domains/#pubblicare-il-primo-sito)).

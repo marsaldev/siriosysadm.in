@@ -1,0 +1,74 @@
+---
+title: Da cPanel
+description: "Trova di cosa è fatto un account cPanel, esporta file e database e ricostruisci ogni sito su Sirio."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Leggi prima [Migrare a Sirio](/it/migrating/): spiega cosa corrisponde a cosa, cosa Sirio non fa (posta, DNS, attività pianificate) e i passi per ogni sito. Questa pagina riguarda solo cPanel: dove trovare le cose e come portarle fuori.
+
+Un account cPanel di solito contiene più domini: uno principale e gli altri *domini aggiuntivi* o *sottodomini*. In Sirio ognuno diventa un sito a sé, e li sposti uno alla volta.
+
+## 1. Fai l'inventario
+
+| Dove in cPanel | Cosa serve |
+|---|---|
+| **Domini** | L'elenco dei domini e la **document root** di ciascuno (`public_html` per il principale, una sottocartella per gli altri). |
+| **MultiPHP Manager** e **MultiPHP INI Editor** | La versione di PHP di ogni dominio, e `memory_limit`, `upload_max_filesize`, `max_execution_time`. |
+| **Seleziona versione PHP** (CloudLinux) | Le estensioni attive. Servono anche alla tua immagine. |
+| **Database MySQL** | Ogni database, con gli utenti che autorizza. |
+| **Processi Cron** | Ogni processo, con comando e pianificazione. |
+| **Account email** e **Inoltri** | Le caselle: Sirio non le ospita. |
+| **Editor di zona** | Ogni record DNS. Esportali così come sono, quelli della posta compresi. |
+| **Reindirizzamenti**, **Privacy directory** | I redirect che cPanel ha creato per te e le cartelle protette da password. Stanno in `.htaccess`, con i file. |
+
+## 2. Esporta
+
+Ci sono due strade, a seconda di ciò che consente il tuo hosting.
+
+### Un backup completo dell'account
+
+In **Backup** premi **Scarica un backup completo dell'account** (oppure **Backup Wizard** → **Backup** → **Backup completo**). cPanel prepara un `backup-….tar.gz` e ti scrive una email oppure lo lascia nella tua home. Contiene tutto l'account, compresa la home (`homedir/`, con `public_html` dentro) e un file `.sql` per database (`mysql/`).
+
+```bash
+tar xzf backup-12.16.2026_10-00-00_account.tar.gz
+ls backup-*/homedir backup-*/mysql
+```
+
+Alcuni hosting disattivano i backup completi. In quel caso usa la seconda strada.
+
+### File Manager e phpMyAdmin
+
+- **File:** nel **File Manager** seleziona la cartella del sito e premi **Comprimi**, poi scarica l'archivio. Con accesso SSH o SFTP puoi usare `rsync -avz`: è più veloce e si può ripetere, comodo per l'ultimo passaggio prima del cambio.
+- **Database:** in **phpMyAdmin** seleziona il database, **Esporta**, *Personalizzato*, e lascia disattivato *Aggiungi DROP TABLE* se il nuovo database è vuoto. Con SSH, `mysqldump --single-transaction -u UTENTE_DB -p NOME_DB > dump.sql` è più veloce e non si ferma a un limite di dimensione.
+
+Carica i file e importa il dump sul nuovo server come spiega [Migrare a Sirio](/it/migrating/#copiare-i-file-e-il-database).
+
+<Aside type="tip" title="Rifai il dump del database subito prima del passaggio">
+Un dump è una fotografia. Tra la prima prova e il passaggio, il vecchio sito continua a ricevere ordini, commenti e registrazioni. Subito prima di cambiare il DNS metti il vecchio sito in manutenzione, rifai il dump, importalo e prova un'ultima volta. Dopo il passaggio, ciò che riceve il vecchio sito è perso per il nuovo.
+</Aside>
+
+## 3. Nomi e prefissi
+
+cPanel prefissa ogni database e utente con il nome dell'account (`acct_blog`, `acct_bloguser`). Il prefisso non ti segue: il nuovo database è quello che crea il tuo file compose, con il nome che gli dai. L'applicazione deve leggere il nuovo nome, utente e password: sono nel file compose, e la configurazione dell'applicazione, se l'hai copiata, va lasciata fuori o modificata. Vedi [Non copiare i file di configurazione](/it/migrating/#copiare-i-file-e-il-database).
+
+Anche i percorsi: `/home/acct/public_html/...` compare nella configurazione di alcune applicazioni (una cartella di cache, una dei log, `open_basedir`). Cerca `/home/` nei file copiati e correggi ciò che trovi.
+
+## 4. Ricostruiscilo come file compose
+
+Scegli la guida per l'applicazione: [WordPress](/it/guides/wordpress/), [PrestaShop](/it/guides/prestashop/), [Drupal](/it/guides/drupal/), [Symfony](/it/guides/symfony/), [Laravel](/it/guides/laravel/)… La versione di PHP di **MultiPHP Manager** diventa quella dell'immagine: `wordpress:6-apache` è PHP 8.x, e `php:8.3-apache` è una semplice a cui aggiungi le estensioni.
+
+### `.htaccess`
+
+cPanel esegue Apache, e i file `.htaccess` che hai copiato continuano a funzionare in un'immagine Apache (`wordpress:6-apache`, `php:8.3-apache` con `a2enmod rewrite`). Due parti non funzionano:
+
+- **Le regole che nominano il PHP di cPanel**, come `AddHandler application/x-httpd-ea-php83 .php` o una riga `suPHP_ConfigFile`: eliminale, il container esegue PHP a modo suo.
+- **`www` verso il dominio nudo**, o il contrario: Sirio non ha ancora una regola di redirect. Aggiungi sia `esempio.it` sia `www.esempio.it` come domini con la stessa rotta e lascia che sia l'applicazione a reindirizzare (o tieni la `RewriteRule` in `.htaccess`).
+
+## 5. Cron, posta, DNS
+
+Tutti e tre sono spiegati in [Cosa Sirio non fa](/it/migrating/#cosa-sirio-non-fa). Dal lato di cPanel:
+
+- **Processi Cron:** copiali nel `crontab` del nuovo server, con `docker exec` davanti a ciò che il processo eseguiva, e cambia i percorsi (`/usr/local/bin/php /home/acct/public_html/cron.php` diventa `docker exec wordpress php /var/www/html/cron.php`).
+- **Posta:** lascia i record `MX` dove sono finché le caselle non si sono trasferite nella nuova casa.
+- **DNS:** se i domini usano i name server del tuo hosting, **la zona se ne va con l'account**. Ricreala prima, presso il registrar o un provider DNS, dai record dell'**Editor di zona**, cambia i name server dal registrar e solo allora, sulla nuova zona, punta il record `A` del sito a Sirio.

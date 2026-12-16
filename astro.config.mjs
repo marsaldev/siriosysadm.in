@@ -57,6 +57,11 @@ export default defineConfig({
 					],
 				},
 				{
+					label: 'Migrating',
+					translations: { it: 'Migrare' },
+					items: ['migrating', 'migrating/plesk', 'migrating/cpanel'],
+				},
+				{
 					label: 'Getting started',
 					translations: { it: 'Per iniziare' },
 					items: ['docs/installation', 'docs/updates'],

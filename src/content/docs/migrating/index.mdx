@@ -1,0 +1,94 @@
+---
+title: Migrating to Sirio
+description: "How to move your sites from Plesk or cPanel to Sirio: what maps to what, what Sirio doesn't do, and the same few moves for every site."
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Plesk and cPanel host sites directly on the server: Apache or nginx, a PHP version per domain, a MySQL server shared by everyone. Sirio runs **containers**. So there is no "import account" button: you move each site by rebuilding it as a small `compose.yaml`, then copying its **files** and its **database** across. For a typical site it's an afternoon, and you do it one site at a time.
+
+<CardGrid>
+	<LinkCard title="From Plesk" description="Where to find everything in Plesk, and what to export." href="/migrating/plesk/" />
+	<LinkCard title="From cPanel" description="Full backup or File Manager plus phpMyAdmin." href="/migrating/cpanel/" />
+</CardGrid>
+
+## What maps to what
+
+| In Plesk or cPanel | In Sirio |
+|---|---|
+| An account, subscription or domain | A **site**, with its **domains** ([Domains and sites](/docs/domains/)) |
+| The document root (`httpdocs`, `public_html`) and its PHP version | A container running the application, with its files in a **named volume** ([Guides](/guides/)) |
+| A MySQL or MariaDB database | A database container in the same `compose.yaml`, with its own volume |
+| Let's Encrypt, AutoSSL | **Automatic HTTPS**, with certificates renewed by the proxy |
+| File Manager, FTP accounts | **SFTP** access per site, with accounts that see only what they're given ([SFTP access](/docs/sftp/)) |
+| Backups | **Backups** of each site's volumes and databases, encrypted, to a place you choose ([Backups](/docs/backups/)) |
+| Git deployment | **Pipelines**, with webhooks and rollbacks ([Pipelines](/docs/pipeline/)) |
+| Client logins, resellers | **Users** with permissions per site |
+
+## What Sirio doesn't do
+
+Plesk and cPanel are full hosting suites. Sirio does one job, running containers, and three things they do for you stay out of it. Decide where each one goes **before** you start:
+
+- **Email.** Sirio doesn't run a mail server. If your mailboxes live on the old server, move them to a mail provider first, or run a mail server of your own. Until then, don't switch the `MX` records and don't switch off the old server. What an application needs to *send* mail (a contact form, an order confirmation) is an SMTP setting of the application, as it is anywhere.
+- **DNS.** Sirio doesn't host DNS zones. If your domains use the old server as their name server (`ns1.…` of the hosting), recreate the zone at your registrar or at a DNS provider before anything else: it holds every record, mail ones included.
+- **Scheduled tasks.** Sirio has no scheduler for arbitrary commands: its schedules are for backups. A cron job of a site becomes the application's own scheduler (WordPress's `WP-Cron`, Laravel's `schedule:run`…) triggered by the host's `crontab`, with `docker exec` or `docker compose run`.
+
+If you need those three from a panel, keep Plesk or cPanel for them and use Sirio for the applications: see [Alongside Plesk](/docs/installation/#alongside-plesk). More about how the panels compare in [Features](/features/#compare).
+
+## Choose how to move
+
+- **To a new server (recommended).** Install Sirio on a clean machine, move the sites one by one, switch the DNS of each when you're happy with it, and keep the old server running until the last one is done. Nothing breaks if you change your mind, and the old server is your backup.
+- **On the same server.** Possible, since Sirio can run alongside Plesk, but the web server, the PHP and the database of the old panel keep running until the last site is gone. Plan it as the second step of the same migration, never as the first.
+
+## The plan, for each site
+
+1. **Take stock.** For each domain, write down: PHP version and extensions, database name and engine, cron jobs, mailboxes, DNS records, redirects and `.htaccess` rules, and any non-standard setting. The page for your panel lists where each one is.
+2. **Lower the TTL.** At your DNS provider, set the TTL of the site's records to 300 seconds, a day before the switch. Without it, the switch can take hours.
+3. **Prepare the new server.** Follow [Before you start](/guides/#before-you-start) once: Sirio installed, the proxy running.
+4. **Rebuild the site** as a compose file. If it's WordPress, PrestaShop, Drupal, Symfony, Laravel or one of the others, the matching [guide](/guides/) is the starting point. A plain static site is one `nginx` container and a volume.
+5. **Copy the files and the database** ([below](#copying-the-files-and-the-database)).
+6. **Test before the DNS switch** ([below](#testing-before-the-switch)).
+7. **Switch the DNS.** Point the `A` record (and `AAAA` if you use it) to the new server. Sirio gets the certificate on the first visit.
+8. **Keep the old site for a week**, as it was, then take a last backup of it and switch it off. Set up a [backup plan](/docs/backups/) for the new one right away.
+
+## Copying the files and the database
+
+The examples use the WordPress guide's names (`wordpress`, `wordpress-db`, `wordpress_data`); use your own.
+
+**Files.** Turn on [SFTP](/docs/sftp/) for the site, create an account with read and write access to its volume, and upload the old site's files with any SFTP client. Files that belong in the volume are the application's: for WordPress, the whole of `wp-content`, plus `.htaccess`.
+
+<Aside type="caution" title="Don't copy configuration files">
+Leave out `wp-config.php` and its equivalents (`.env`, `settings.php`, `parameters.yml`…). They hold the old host's database name, user and password, and a path or two that don't exist any more. The new compose file passes the right values, and a file that overrides them is the commonest reason for "Error establishing a database connection" after a move.
+</Aside>
+
+**Database.** Export a dump on the old side as the page for your panel explains, and put it on the new server (`scp dump.sql you@new-server:`). Then, on the new server, feed it to the database container. This reads the credentials from the container itself, so you don't type them:
+
+```bash
+docker exec -i wordpress-db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < dump.sql
+```
+
+For PostgreSQL, `docker exec -i CONTAINER psql -U USER DATABASE < dump.sql`. If you'd rather click, add a phpMyAdmin container like the one in [Adding an external container to the project](/docs/domains/#adding-an-external-container-to-the-project-phpmyadmin-example); mind its upload size limit on big dumps.
+
+Two things trip people here:
+
+- **Database names and users.** cPanel prefixes them (`acct_wp`, `acct_wpuser`). It doesn't matter: the dump goes into the database your compose file creates. If the dump contains `CREATE DATABASE` or `USE` lines for the old name, delete them before importing.
+- **The site's address.** If the domain doesn't change, nothing else does. If it does, the application stores its address in the database (WordPress, PrestaShop): change it with the application's own tool, not with a text search on the dump.
+
+## Testing before the switch
+
+The new site must work before the real domain points to it. Without touching DNS:
+
+1. In Sirio, add the real domain to the site, with **TLS** set to *Internal* for now: Sirio doesn't try to get a certificate for a domain that doesn't point to it yet.
+2. On your computer, add a line to the `hosts` file (`/etc/hosts` on macOS and Linux, `C:\Windows\System32\drivers\etc\hosts` on Windows) with the new server's IP and the domain: `203.0.113.10 example.com www.example.com`.
+3. Open the site. The browser warns about the certificate: that's expected.
+4. Go through what matters: the home page, a login, an upload, a form, the checkout.
+5. Remove the line from `hosts`, set the domain's **TLS** back to *Automatic HTTPS* when you switch the DNS.
+
+Then switch the DNS.
+
+## If something goes wrong
+
+- **A blank page or a 500 error.** Open the container's log in **Containers**. A missing PHP extension is the usual cause: the official `php` images have few of them, the application's guide says which to add.
+- **`.htaccess` rules are ignored.** The container's Apache needs `mod_rewrite` (`a2enmod rewrite`). The official WordPress image has it on.
+- **Uploaded images don't show.** The files belong to a user the application can't read: see [Who owns the uploaded files](/docs/sftp/#who-owns-the-uploaded-files).
+- **Everything is fine, but mail doesn't arrive.** The application sends it with the old server's local mail. Give it an SMTP server in its settings.
